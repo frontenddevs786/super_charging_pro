@@ -2,6 +2,7 @@ package com.superchargingpro.app
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -29,6 +30,8 @@ class ChargingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The screen is open now, so the launching notification is no longer needed.
+        getSystemService(NotificationManager::class.java).cancel(4)
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -133,6 +136,17 @@ class ChargingActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        getSystemService(NotificationManager::class.java).cancel(4)
+    }
+
+    override fun onStop() {
+        visible = false
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         handler.post(ticker)
@@ -141,5 +155,9 @@ class ChargingActivity : Activity() {
     override fun onPause() {
         handler.removeCallbacks(ticker)
         super.onPause()
+    }
+
+    companion object {
+        @Volatile var visible = false
     }
 }

@@ -14,7 +14,9 @@ import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import org.json.JSONObject
 
@@ -30,11 +32,20 @@ class MonitorService : Service() {
         override fun onReceive(context: Context, intent: Intent) = update(Battery.read(context, intent))
     }
 
-    // Fires when the screen turns off, so the charging screen also shows if the charger
-    // was connected earlier while the phone was in use.
-    private val screenOff = object : BroadcastReceiver() {
+    private val handler = Handler(Looper.getMainLooper())
+
+    // Screen off: show the charging screen (after a short delay so Android treats the phone as
+    // idle, which is when a full-screen intent launches). Screen on while locked: show it again,
+    // so pressing the power button also brings it up.
+    private val screenEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (Battery.read(context).plug != "On battery") showChargingScreen()
+            if (Battery.read(context).plug == "On battery") return
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                handler.removeCallbacksAndMessages(null)
+                handler.postDelayed({ if (Battery.read(this@MonitorService).plug != "On battery") showChargingScreen() }, 800)
+            } else {
+                showChargingScreen()
+            }
         }
     }
 
@@ -51,14 +62,18 @@ class MonitorService : Service() {
         }
         // System broadcast: delivered even to a non-exported receiver.
         registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        registerReceiver(
+            screenEvents,
+            IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) },
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
         unregisterReceiver(receiver)
-        unregisterReceiver(screenOff)
+        handler.removeCallbacksAndMessages(null)
+        unregisterReceiver(screenEvents)
         super.onDestroy()
     }
 
@@ -114,7 +129,7 @@ class MonitorService : Service() {
         if (!Store.prefs(this).getBoolean("lock_screen_on", true)) return
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
             !getSystemService(PowerManager::class.java).isInteractive
-        if (!locked) return
+        if (!locked || ChargingActivity.visible) return
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()) return
         val open = PendingIntent.getActivity(
