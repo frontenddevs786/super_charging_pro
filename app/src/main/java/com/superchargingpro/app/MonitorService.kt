@@ -1,5 +1,6 @@
 package com.superchargingpro.app
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,6 +15,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import org.json.JSONObject
 
 /** Records sessions and level samples, and fires the charge and temperature alarms. */
@@ -22,6 +24,7 @@ class MonitorService : Service() {
     private var lastLevel = -1
     private var lastCharging: Boolean? = null
     private var lastSampleAt = 0L
+    private var lastPlugged: Boolean? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = update(Battery.read(context, intent))
@@ -60,6 +63,10 @@ class MonitorService : Service() {
         }
         lastLevel = info.level
         lastCharging = info.charging
+        val plugged = info.plug != "On battery"
+        if (lastPlugged == false && plugged) showChargingScreen()
+        if (lastPlugged == true && !plugged) getSystemService(NotificationManager::class.java).cancel(4)
+        lastPlugged = plugged
         trackSession(info, now)
         checkAlarms(info)
     }
@@ -90,6 +97,27 @@ class MonitorService : Service() {
             val added = if (before > 0 && after > before) after - before else 0
             Store.addSession(this, Session(start, end, open.getInt("a"), open.getInt("b"), added, open.getLong("f")))
         }
+    }
+
+    /** Opens the charging screen over the lock screen when a charger is plugged in. */
+    private fun showChargingScreen() {
+        if (!Store.prefs(this).getBoolean("lock_screen_on", true)) return
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
+            !getSystemService(PowerManager::class.java).isInteractive
+        if (!locked) return
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 34 && !manager.canUseFullScreenIntent()) return
+        val open = PendingIntent.getActivity(
+            this, 1,
+            Intent(this, ChargingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = Notification.Builder(this, "charging_screen")
+            .setSmallIcon(R.drawable.ic_bolt).setContentTitle("Charging")
+            .setContentText("Tap to open the charging screen")
+            .setContentIntent(open).setFullScreenIntent(open, true)
+            .setAutoCancel(true).setTimeoutAfter(20_000).build()
+        manager.notify(4, n)
     }
 
     private fun checkAlarms(info: BatteryInfo) {
@@ -124,6 +152,10 @@ class MonitorService : Service() {
         )
         alarms.enableVibration(true)
         manager.createNotificationChannel(alarms)
+        val screen = NotificationChannel("charging_screen", "Charging screen", NotificationManager.IMPORTANCE_HIGH)
+        screen.setSound(null, null)
+        screen.enableVibration(false)
+        manager.createNotificationChannel(screen)
     }
 
     private fun openApp() = PendingIntent.getActivity(

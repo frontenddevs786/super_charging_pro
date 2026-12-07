@@ -154,7 +154,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (screen == "history") render()
+        if (screen == "history" || screen == "tools") render()
         handler.post(ticker)
     }
 

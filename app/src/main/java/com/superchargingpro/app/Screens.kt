@@ -4,7 +4,9 @@ import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.ContentResolver
 import android.content.Context
+import android.app.NotificationManager
 import android.content.Intent
+import android.net.Uri
 import android.graphics.drawable.GradientDrawable
 import android.location.LocationManager
 import android.net.wifi.WifiManager
@@ -266,6 +268,26 @@ fun MainActivity.tools(root: LinearLayout): (() -> Unit)? {
         toggle("High temperature alert", prefs.getBoolean("temp_on", true)) { set("temp_on", it) }
         item("Temperature limit", "", "${prefs.getInt("temp_limit", 43)} °C") {
             choose("Temperature limit", "temp_limit", listOf(40, 43, 45, 48), " °C")
+        }
+    }
+    root.section("LOCK SCREEN")
+    root.card {
+        val lockOn = prefs.getBoolean("lock_screen_on", true)
+        toggle("Show charging screen when locked", lockOn) {
+            prefs.edit().putBoolean("lock_screen_on", it).apply()
+            if (it) askNotifications()
+            render()
+        }
+        item("Plug in while locked", "Shows rating, speed and time to full. Needs background monitoring.", "")
+        if (lockOn && Build.VERSION.SDK_INT >= 34 &&
+            !getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        ) {
+            item("Allow full-screen display", "Android needs this to show over the lock screen", "Allow", R.color.warn) {
+                open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+            }
+        }
+        item("Preview charging screen", "See how it looks now") {
+            open(Intent(context, ChargingActivity::class.java).putExtra("preview", true))
         }
     }
     root.section("MONITORING")
