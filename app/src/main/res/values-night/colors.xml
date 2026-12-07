@@ -1,0 +1,17 @@
+<resources>
+    <color name="bg">#0B0F14</color>
+    <color name="card">#131920</color>
+    <color name="panel">#1A222B</color>
+    <color name="text">#F1F5F9</color>
+    <color name="muted">#94A3B8</color>
+    <color name="line">#222B36</color>
+    <color name="track">#26323A</color>
+    <color name="accent">#34D399</color>
+    <color name="accent2">#2DD4BF</color>
+    <color name="info">#60A5FA</color>
+    <color name="boost">#A78BFA</color>
+    <color name="warn">#FBBF24</color>
+    <color name="on_accent">#04221A</color>
+    <color name="hero_a">#172A2D</color>
+    <color name="hero_b">#111820</color>
+</resources>
