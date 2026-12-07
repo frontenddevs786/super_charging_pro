@@ -68,6 +68,12 @@ class MonitorService : Service() {
         )
     }
 
+    // The app was swiped away from recent apps: stop, unless the user chose to keep running.
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (!Store.prefs(this).getBoolean("keep_bg", false)) stopSelf()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
@@ -214,7 +220,8 @@ class MonitorService : Service() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            MonitorService.sync(context)
+            // Only restart on boot if the user chose to keep monitoring after the app is closed.
+            if (Store.prefs(context).getBoolean("keep_bg", false)) MonitorService.sync(context)
         }
     }
 }

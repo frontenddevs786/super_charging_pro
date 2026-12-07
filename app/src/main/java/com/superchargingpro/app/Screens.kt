@@ -293,7 +293,10 @@ fun MainActivity.tools(root: LinearLayout): (() -> Unit)? {
     root.section("MONITORING")
     root.card {
         toggle("Background monitoring", prefs.getBoolean("monitor_on", true)) { set("monitor_on", it) }
-        item("Required for history and alarms", "Shows a quiet, ongoing notification.", "")
+        toggle("Keep running after app is closed", prefs.getBoolean("keep_bg", false)) {
+            prefs.edit().putBoolean("keep_bg", it).apply()
+        }
+        item("Needed for history, alarms and lock screen", "Runs while the app is open or minimized. Turn on the option above to keep it running after you close the app.", "")
     }
     root.section("DEVICE")
     root.card {
