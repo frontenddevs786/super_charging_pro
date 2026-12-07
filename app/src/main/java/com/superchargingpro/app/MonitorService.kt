@@ -30,6 +30,14 @@ class MonitorService : Service() {
         override fun onReceive(context: Context, intent: Intent) = update(Battery.read(context, intent))
     }
 
+    // Fires when the screen turns off, so the charging screen also shows if the charger
+    // was connected earlier while the phone was in use.
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (Battery.read(context).plug != "On battery") showChargingScreen()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -43,12 +51,14 @@ class MonitorService : Service() {
         }
         // System broadcast: delivered even to a non-exported receiver.
         registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
         unregisterReceiver(receiver)
+        unregisterReceiver(screenOff)
         super.onDestroy()
     }
 
