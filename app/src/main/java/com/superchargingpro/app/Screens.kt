@@ -36,21 +36,26 @@ private fun TextView.put(value: String) { if (text.toString() != value) text = v
 fun MainActivity.home(root: LinearLayout): () -> Unit {
     val hero = column().apply {
         background = rounded(R.color.accent, 0)
-        setPadding(dp(20), dp(18), dp(20), dp(20))
+        setPadding(dp(12), dp(8), dp(12), dp(14))
     }
-    hero.addView(label("CHARGING MASTER", 18f, R.color.on_accent, true))
-    val level = label("", 40f, R.color.on_accent, true).apply { gravity = Gravity.CENTER }
-    hero.addView(level, LinearLayout.LayoutParams(-1, dp(82)))
+    val brand = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    brand.addView(label("CHARGING MASTER", 17f, R.color.on_accent, true), LinearLayout.LayoutParams(0, dp(38), 1f))
+    brand.addView(label("ⓐ   ⋮", 20f, R.color.on_accent, true).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL })
+    hero.addView(brand)
+    val level = label("▯  —%", 38f, R.color.on_accent, true).apply { gravity = Gravity.CENTER }
+    hero.addView(level, LinearLayout.LayoutParams(-1, dp(74)))
     val detect = label("DETECT", 14f, R.color.accent, true).apply {
         gravity = Gravity.CENTER
         background = rounded(R.color.card, 24)
-        setPadding(dp(26), dp(10), dp(26), dp(10))
+        setPadding(dp(22), dp(8), dp(22), dp(8))
         setOnClickListener { show("check") }
     }
-    hero.addView(detect, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER })
-    val summary = LinearLayout(this).apply {
+    hero.addView(detect, LinearLayout.LayoutParams(-2, -2).apply {
         gravity = Gravity.CENTER
-        setPadding(0, dp(16), 0, 0)
+    })
+    val summary = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(4), dp(12), dp(4), 0)
     }
     val remaining = column().apply { gravity = Gravity.CENTER }
     remaining.addView(label("Remaining time", 14f, R.color.on_accent))
@@ -63,7 +68,7 @@ fun MainActivity.home(root: LinearLayout): () -> Unit {
     summary.addView(remaining, LinearLayout.LayoutParams(0, -2, 1f))
     summary.addView(countBox, LinearLayout.LayoutParams(0, -2, 1f))
     hero.addView(summary)
-    root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+    root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(0) })
 
     lateinit var values: List<TextView>
     root.card {
@@ -228,47 +233,25 @@ fun MainActivity.tools(root: LinearLayout): (() -> Unit)? {
         MonitorService.sync(this)
     }
 
-    val status = LinearLayout(this).apply {
-        background = rounded(R.color.accent, 0)
-        setPadding(dp(10), dp(20), dp(10), dp(20))
-    }
-    val batteryValue = label("—", 22f, R.color.on_accent, true)
-    val memoryValue = label("—", 22f, R.color.on_accent, true)
-    val temperatureValue = label("—", 22f, R.color.on_accent, true)
-    listOf("Battery" to batteryValue, "Free RAM" to memoryValue, "Temperature" to temperatureValue).forEach { (name, value) ->
-        val stat = column().apply {
-            gravity = Gravity.CENTER
-            addView(value.apply { gravity = Gravity.CENTER })
-            addView(label(name, 12f, R.color.on_accent).apply { gravity = Gravity.CENTER })
-        }
-        status.addView(stat, LinearLayout.LayoutParams(0, -2, 1f))
-    }
-    root.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-
-    root.section("QUICK TOOLS")
-    val shortcuts = listOf(
-        Triple("⚡", "Charging check", "check"), Triple("◷", "Charging history", "history"),
-        Triple("▣", "Device info", "device"), Triple("◉", "Processor", "cpu"),
-    )
-    shortcuts.chunked(3).forEach { group ->
-        val row = LinearLayout(this)
-        group.forEachIndexed { index, (icon, name, destination) ->
-            val tile = column().apply {
-                gravity = Gravity.CENTER
-                background = rounded(R.color.card, 8, R.color.line)
-                setPadding(dp(8), dp(14), dp(8), dp(14))
-                addView(label(icon, 24f, R.color.accent, true).apply { gravity = Gravity.CENTER })
-                addView(label(name, 12f, R.color.text).apply { gravity = Gravity.CENTER })
-                setOnClickListener { show(destination) }
+    root.section("POWER-SAVING CHECKS")
+    val checkList = column()
+    root.addView(checkList)
+    var shown = ""
+    fun updateChecks() {
+        val results = checks()
+        val key = results.joinToString { "${it.title}:${it.advice}" }
+        if (key == shown) return
+        shown = key
+        checkList.removeAllViews()
+        checkList.card {
+            results.forEach { c ->
+                item(c.title, c.advice, if (c.ok) "✓" else "Detect", if (c.ok) R.color.accent else R.color.warn) {
+                    open(Intent(c.settings))
+                }
             }
-            row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                if (index > 0) leftMargin = dp(8)
-            })
         }
-        while (row.childCount < 3) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        root.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
     }
-
+    updateChecks()
     root.section("ALARMS")
     root.card {
         toggle("Charge alarm", prefs.getBoolean("alarm_on", false)) { set("alarm_on", it); if (it) askNotifications() }
@@ -321,14 +304,7 @@ fun MainActivity.tools(root: LinearLayout): (() -> Unit)? {
                 .setNegativeButton("Cancel", null).show()
         }
     }
-    return {
-        val b = Battery.read(this)
-        batteryValue.put("${b.level}%")
-        val memory = ActivityManager.MemoryInfo()
-        getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
-        memoryValue.put(Formatter.formatFileSize(this, memory.availMem))
-        temperatureValue.put(celsius(b.temperatureC).substringBefore(" /"))
-    }
+    return { updateChecks() }
 }
 
 fun MainActivity.device(root: LinearLayout): (() -> Unit)? {
@@ -375,8 +351,7 @@ fun MainActivity.cpu(root: LinearLayout): () -> Unit {
         group.forEachIndexed { columnIndex, chart ->
             val core = rowIndex * 2 + columnIndex
             val tile = column().apply {
-                background = rounded(R.color.card, 8, R.color.line)
-                setPadding(dp(8), dp(8), dp(8), dp(4))
+                setPadding(dp(2), dp(6), dp(2), dp(2))
                 addView(label("CPU Core $core", 13f, R.color.text, true))
                 addView(chart, LinearLayout.LayoutParams(-1, dp(126)))
             }

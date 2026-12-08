@@ -60,10 +60,9 @@ fun speedColor(level: Int) = when (level) {
 
 fun LinearLayout.card(build: LinearLayout.() -> Unit): LinearLayout {
     val c = context.column()
-    c.background = context.rounded(R.color.card, 10, R.color.line)
-    c.setPadding(context.dp(18), context.dp(6), context.dp(18), context.dp(6))
+    c.setPadding(0, 0, 0, 0)
     c.build()
-    addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(12) })
+    addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(8) })
     return c
 }
 

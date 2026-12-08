@@ -31,7 +31,7 @@ class MainActivity : Activity() {
     )
     private val titles = mapOf(
         "home" to "Super Charging Pro", "check" to "CHARGING DETECT", "history" to "CHARGING HISTORY",
-        "tools" to "Tools", "device" to "Device information", "cpu" to "Processor",
+        "tools" to "TOOLS", "device" to "Device information", "cpu" to "Processor",
     )
     private var screen = "home"
     private var refresh: (() -> Unit)? = null
@@ -54,8 +54,8 @@ class MainActivity : Activity() {
         screen = savedInstanceState?.getString("screen") ?: "home"
 
         val page = column()
-        title = label("", 20f, R.color.on_accent, true)
-        title.setPadding(dp(20), dp(16), dp(20), dp(16))
+        title = label("", 18f, R.color.on_accent, true)
+        title.setPadding(dp(20), dp(14), dp(20), dp(14))
         title.setBackgroundColor(color(R.color.accent))
         title.setOnClickListener { if (isSubScreen()) show("tools") }
         page.addView(title)
@@ -105,7 +105,7 @@ class MainActivity : Activity() {
 
     fun render() {
         title.text = (if (isSubScreen()) "←  " else "") + titles[screen]
-        title.visibility = if (screen == "home" || screen == "tools") View.GONE else View.VISIBLE
+        title.visibility = if (screen == "home") View.GONE else View.VISIBLE
         content.removeAllViews()
         refresh = when (screen) {
             "check" -> check(content)
