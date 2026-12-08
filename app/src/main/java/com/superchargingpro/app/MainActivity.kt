@@ -11,6 +11,8 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -20,7 +22,13 @@ import android.window.OnBackInvokedDispatcher
 
 class MainActivity : Activity() {
 
-    private val tabs = listOf("home" to "Home", "check" to "Check", "history" to "History", "tools" to "Tools")
+    private class Tab(val id: String, val name: String, val icon: Int)
+    private val tabs = listOf(
+        Tab("home", "Home", R.drawable.ic_tab_home),
+        Tab("check", "Check", R.drawable.ic_tab_check),
+        Tab("history", "History", R.drawable.ic_tab_history),
+        Tab("tools", "Tools", R.drawable.ic_tab_tools),
+    )
     private val titles = mapOf(
         "home" to "Super Charging Pro", "check" to "Charging check", "history" to "History",
         "tools" to "Tools", "device" to "Device information", "cpu" to "Processor",
@@ -62,7 +70,7 @@ class MainActivity : Activity() {
         topLine.setBackgroundColor(color(R.color.line))
         barWrap.addView(topLine, LinearLayout.LayoutParams(-1, 1))
         bar = LinearLayout(this)
-        barWrap.addView(bar, LinearLayout.LayoutParams(-1, dp(64)))
+        barWrap.addView(bar, LinearLayout.LayoutParams(-1, dp(76)))
         page.addView(barWrap, LinearLayout.LayoutParams(-1, -2))
         setContentView(page)
 
@@ -110,15 +118,30 @@ class MainActivity : Activity() {
 
         bar.removeAllViews()
         val active = if (isSubScreen()) "tools" else screen
-        for ((id, name) in tabs) {
-            val tab = label(name, 13f, if (id == active) R.color.accent else R.color.muted, true)
+        for (t in tabs) {
+            val on = t.id == active
+            val tint = color(if (on) R.color.accent else R.color.muted)
+
+            // Icon inside a rounded pill; the pill is filled when the tab is active.
+            val icon = ImageView(this)
+            icon.setImageResource(t.icon)
+            icon.setColorFilter(tint)
+            val pill = FrameLayout(this)
+            pill.background = if (on) tinted(color(R.color.accent), 16, 0x26) else null
+            pill.addView(icon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+
+            val text = label(t.name, 12f, if (on) R.color.accent else R.color.muted, true)
+            text.gravity = Gravity.CENTER
+            text.letterSpacing = 0.04f
+
+            val tab = column()
             tab.gravity = Gravity.CENTER
-            tab.isSelected = id == active
-            if (id == active) tab.background = tinted(color(R.color.accent), 16, 0x1F)
-            tab.setOnClickListener { show(id) }
-            bar.addView(tab, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                setMargins(dp(6), dp(9), dp(6), dp(9))
-            })
+            tab.isSelected = on
+            tab.contentDescription = t.name
+            tab.addView(pill, LinearLayout.LayoutParams(dp(64), dp(32)))
+            tab.addView(text, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+            tab.setOnClickListener { show(t.id) }
+            bar.addView(tab, LinearLayout.LayoutParams(0, -1, 1f))
         }
         updateBack()
     }
