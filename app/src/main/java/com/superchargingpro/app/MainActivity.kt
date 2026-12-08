@@ -46,12 +46,13 @@ class MainActivity : Activity() {
         screen = savedInstanceState?.getString("screen") ?: "home"
 
         val page = column()
-        title = label("", 24f, R.color.text, true)
-        title.setPadding(dp(22), dp(20), dp(20), dp(12))
+        title = label("", 20f, R.color.on_accent, true)
+        title.setPadding(dp(20), dp(16), dp(20), dp(16))
+        title.setBackgroundColor(color(R.color.accent))
         title.setOnClickListener { if (isSubScreen()) show("tools") }
         page.addView(title)
         content = column()
-        content.setPadding(dp(16), 0, dp(16), dp(16))
+        content.setPadding(dp(16), dp(12), dp(16), dp(16))
         scroll = ScrollView(this)
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))

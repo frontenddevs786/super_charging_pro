@@ -59,7 +59,7 @@ fun speedColor(level: Int) = when (level) {
 
 fun LinearLayout.card(build: LinearLayout.() -> Unit): LinearLayout {
     val c = context.column()
-    c.background = context.rounded(R.color.card, 20, R.color.line)
+    c.background = context.rounded(R.color.card, 10, R.color.line)
     c.setPadding(context.dp(18), context.dp(6), context.dp(18), context.dp(6))
     c.build()
     addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(12) })
@@ -188,7 +188,7 @@ class Ring(context: Context) : View(context) {
 
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.CENTER
-        paint.color = context.color(R.color.text)
+        paint.color = context.color(R.color.on_accent)
         paint.textSize = size * 0.27f
         paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         canvas.drawText("$level%", cx, cy + size * 0.06f, paint)
