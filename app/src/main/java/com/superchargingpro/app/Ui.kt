@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.graphics.Typeface
+import android.graphics.DashPathEffect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
@@ -217,6 +218,77 @@ class SpeedMeter(context: Context) : View(context) {
             val x = i * (w + gap)
             canvas.drawRoundRect(RectF(x, 0f, x + w, height.toFloat()), r, r, paint)
         }
+    }
+}
+
+/** Dashed half-circle used as the charging-check speed dial. */
+class SpeedGauge(context: Context) : View(context) {
+    var level = 0
+        set(value) { field = value.coerceIn(0, 4); invalidate() }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val stroke = context.dp(5).toFloat()
+        val box = RectF(stroke, stroke, width - stroke, height * 1.75f)
+        paint.strokeWidth = stroke
+        paint.pathEffect = DashPathEffect(floatArrayOf(context.dp(8).toFloat(), context.dp(6).toFloat()), 0f)
+        paint.color = context.color(R.color.on_accent)
+        canvas.drawArc(box, 190f, 160f, false, paint)
+        if (level > 0) {
+            paint.color = context.color(R.color.accent2)
+            canvas.drawArc(box, 190f, 40f * level, false, paint)
+        }
+        paint.pathEffect = null
+    }
+}
+
+/** Compact 0–100% utilization graph for a single processor core. */
+class CpuUsageChart(context: Context) : View(context) {
+    var points: List<Float> = emptyList()
+        set(value) { field = value; invalidate() }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        val left = context.dp(26).toFloat()
+        val right = (width - context.dp(6)).toFloat()
+        val top = context.dp(6).toFloat()
+        val bottom = (height - context.dp(18)).toFloat()
+        paint.textSize = context.dp(9).toFloat()
+        paint.strokeWidth = context.dp(1).toFloat()
+        paint.color = context.color(R.color.line)
+        for (percent in 0..100 step 20) {
+            val y = bottom - (bottom - top) * percent / 100f
+            canvas.drawLine(left, y, right, y, paint)
+            paint.color = context.color(R.color.muted)
+            canvas.drawText("$percent%", 0f, y + context.dp(3), paint)
+            paint.color = context.color(R.color.line)
+        }
+        if (points.isEmpty()) return
+        val xStep = (right - left) / maxOf(points.size - 1, 1)
+        val line = Path().apply {
+            moveTo(left, bottom)
+            points.forEachIndexed { index, value ->
+                val x = left + index * xStep
+                val y = bottom - (bottom - top) * value.coerceIn(0f, 100f) / 100f
+                lineTo(x, y)
+            }
+            lineTo(right, bottom)
+            close()
+        }
+        paint.color = context.color(R.color.accent2)
+        paint.alpha = 48
+        paint.style = Paint.Style.FILL
+        canvas.drawPath(line, paint)
+        paint.alpha = 255
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = context.dp(2).toFloat()
+        canvas.drawPath(line, paint)
+        paint.style = Paint.Style.FILL
     }
 }
 

@@ -30,7 +30,7 @@ class MainActivity : Activity() {
         Tab("tools", "Tools", R.drawable.ic_tab_tools),
     )
     private val titles = mapOf(
-        "home" to "Super Charging Pro", "check" to "Charging check", "history" to "History",
+        "home" to "Super Charging Pro", "check" to "CHARGING DETECT", "history" to "CHARGING HISTORY",
         "tools" to "Tools", "device" to "Device information", "cpu" to "Processor",
     )
     private var screen = "home"
@@ -105,6 +105,7 @@ class MainActivity : Activity() {
 
     fun render() {
         title.text = (if (isSubScreen()) "←  " else "") + titles[screen]
+        title.visibility = if (screen == "home" || screen == "tools") View.GONE else View.VISIBLE
         content.removeAllViews()
         refresh = when (screen) {
             "check" -> check(content)

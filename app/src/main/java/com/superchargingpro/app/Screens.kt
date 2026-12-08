@@ -34,104 +34,61 @@ private fun TextView.put(value: String) { if (text.toString() != value) text = v
 
 /** Each screen fills [root] and may return a refresh function that runs every 2 seconds. */
 fun MainActivity.home(root: LinearLayout): () -> Unit {
-    // Hero card: battery ring, plus the charger rating while a charger is connected.
-    val hero = column()
-    hero.background = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR,
-        intArrayOf(color(R.color.hero_a), color(R.color.hero_b)),
-    ).apply {
-        cornerRadius = dp(28).toFloat()
-        setStroke(dp(1).coerceAtLeast(1), color(R.color.line))
+    val hero = column().apply {
+        background = rounded(R.color.accent, 0)
+        setPadding(dp(20), dp(18), dp(20), dp(20))
     }
-    hero.setPadding(dp(16), dp(16), dp(16), dp(16))
-
-    val ring = Ring(this)
-    hero.addView(ring, LinearLayout.LayoutParams(-1, dp(220)))
-
-    val panel = column()
-    panel.background = rounded(R.color.panel, 18, R.color.line)
-    panel.setPadding(dp(16), dp(14), dp(16), dp(16))
-    val head = LinearLayout(this)
-    head.gravity = Gravity.CENTER_VERTICAL
-    val headTexts = column()
-    headTexts.addView(label("CHARGER RATING", 11f, R.color.muted, true).apply { letterSpacing = 0.1f })
-    val rating = label("—", 26f, R.color.text, true)
-    headTexts.addView(rating)
-    head.addView(headTexts, LinearLayout.LayoutParams(0, -2, 1f))
-    val plugPill = label("", 12f, R.color.accent, true)
-    head.addView(plugPill)
-    panel.addView(head)
-    val meter = SpeedMeter(this)
-    panel.addView(meter, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(12) })
-    val meterLabels = LinearLayout(this)
-    for (name in listOf("Slow", "Medium", "Fast", "Very fast")) {
-        meterLabels.addView(
-            label(name, 11f, R.color.muted).apply { gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(0, -2, 1f),
-        )
+    hero.addView(label("CHARGING MASTER", 18f, R.color.on_accent, true))
+    val level = label("", 40f, R.color.on_accent, true).apply { gravity = Gravity.CENTER }
+    hero.addView(level, LinearLayout.LayoutParams(-1, dp(82)))
+    val detect = label("DETECT", 14f, R.color.accent, true).apply {
+        gravity = Gravity.CENTER
+        background = rounded(R.color.card, 24)
+        setPadding(dp(26), dp(10), dp(26), dp(10))
+        setOnClickListener { show("check") }
     }
-    panel.addView(meterLabels, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-    val detail = label("", 13f, R.color.muted)
-    detail.setPadding(0, dp(10), 0, 0)
-    panel.addView(detail)
-    panel.visibility = View.GONE
-    hero.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    hero.addView(detect, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER })
+    val summary = LinearLayout(this).apply {
+        gravity = Gravity.CENTER
+        setPadding(0, dp(16), 0, 0)
+    }
+    val remaining = column().apply { gravity = Gravity.CENTER }
+    remaining.addView(label("Remaining time", 14f, R.color.on_accent))
+    val timeValue = label("—", 16f, R.color.on_accent, true)
+    remaining.addView(timeValue)
+    val countBox = column().apply { gravity = Gravity.CENTER }
+    countBox.addView(label("Count", 14f, R.color.on_accent))
+    val countValue = label("0", 16f, R.color.on_accent, true)
+    countBox.addView(countValue)
+    summary.addView(remaining, LinearLayout.LayoutParams(0, -2, 1f))
+    summary.addView(countBox, LinearLayout.LayoutParams(0, -2, 1f))
+    hero.addView(summary)
     root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
-    val top = root.tiles("Time to full", "Current")
-    val bottom = root.tiles("Temperature", "Voltage")
     lateinit var values: List<TextView>
     root.card {
-        values = listOf("Power source", "Health", "Technology", "Design capacity", "Charge cycles").map { row(it, "—") }
+        values = listOf(
+            "Plugged in", "Temperature", "Health", "Charging current", "Voltage",
+            "Capacity", "Technology", "Model",
+        ).map { row(it, "—") }
     }
     val design = Battery.designCapacity(this)
+    val sessions = Store.sessions(this)
 
     return {
         val b = Battery.read(this)
-        ring.level = b.level
-        ring.caption = when {
-            b.full -> "Fully charged"
-            b.charging -> "⚡ Charging"
-            else -> "On battery"
-        }
-
-        val plugged = b.plug != "On battery"
-        panel.visibility = if (plugged) View.VISIBLE else View.GONE
-        if (plugged) {
-            val level = if (b.charging && !b.full) Logic.speedLevel(b.currentMa) else 0
-            val tone = if (b.full) R.color.accent else speedColor(level)
-            rating.put(
-                when {
-                    b.full -> "Full"
-                    b.charging -> Logic.speedLabel(b.currentMa)
-                    else -> "Not charging"
-                }
-            )
-            rating.setTextColor(color(tone))
-            meter.tint = color(tone)
-            meter.level = level
-            plugPill.put(b.plug)
-            plugPill.pill(color(tone))
-            detail.put(
-                when {
-                    b.full -> "Battery is full"
-                    !b.charging -> "Charger connected, not charging"
-                    b.currentMa != null -> "%,d mA  ·  %.1f W".format(b.currentMa, b.currentMa * b.voltage / 1000f)
-                    else -> "This device does not report charging current"
-                }
-            )
-        }
-
-        top[0].put(b.minutesToFull?.let { Logic.duration(it * 60_000) } ?: "—")
-        top[1].put(b.currentMa?.let { "$it mA" } ?: "Not reported")
-        bottom[0].put(celsius(b.temperatureC).substringBefore(" /"))
-        bottom[1].put("%.2f V".format(b.voltage))
+        level.put("▯  ${b.level}%")
+        timeValue.put(b.minutesToFull?.let { Logic.duration(it * 60_000) } ?: "—")
+        countValue.put(sessions.size.toString())
         listOf(
             b.plug,
+            celsius(b.temperatureC),
             b.health,
+            b.currentMa?.let { "$it mA" } ?: "—",
+            "%.3f V".format(b.voltage),
+            design?.let { "$it mAh" } ?: "—",
             b.technology,
-            design?.let { "$it mAh" } ?: "Not reported",
-            b.cycles?.toString() ?: "Not reported",
+            android.os.Build.MODEL,
         ).forEachIndexed { i, v -> values[i].put(v) }
     }
 }
@@ -167,22 +124,34 @@ fun MainActivity.check(root: LinearLayout): () -> Unit {
     lateinit var speed: android.widget.TextView
     lateinit var current: android.widget.TextView
     lateinit var source: android.widget.TextView
-    root.section("CHARGING SPEED")
-    root.card {
-        speed = row("Rating", "—")
-        current = row("Battery current", "—")
-        source = row("Power source", "—")
+    val hero = column().apply {
+        background = rounded(R.color.accent, 0)
+        setPadding(dp(18), dp(18), dp(18), dp(18))
     }
-    root.section("POWER DRAIN CHECKS")
+    val gauge = SpeedGauge(this)
+    hero.addView(gauge, LinearLayout.LayoutParams(-1, dp(112)))
+    speed = label("General", 24f, R.color.on_accent, true).apply { gravity = Gravity.CENTER }
+    hero.addView(speed)
+    current = label("Input current: —", 14f, R.color.on_accent).apply { gravity = Gravity.CENTER }
+    hero.addView(current)
+    source = label("Power source: —", 14f, R.color.on_accent).apply { gravity = Gravity.CENTER }
+    hero.addView(source)
+    root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+    root.section("POWER SAVING CHECKS")
     val list = column()
     root.addView(list)
     var shown = ""
     return {
         val b = Battery.read(this)
-        speed.text = if (b.full) "Full" else if (b.charging) Logic.speedLabel(b.currentMa) else "Plug in to test"
-        speed.setTextColor(color(if (b.charging && !b.full) speedColor(Logic.speedLevel(b.currentMa)) else R.color.text))
-        current.text = b.currentMa?.let { "$it mA" } ?: "Not reported"
-        source.text = if (b.plug == "USB") "USB (a wall adapter is faster)" else b.plug
+        speed.text = when {
+            b.full -> "Fully charged"
+            b.charging -> Logic.speedLabel(b.currentMa)
+            else -> "On battery"
+        }
+        gauge.level = if (b.charging) Logic.speedLevel(b.currentMa) else 0
+        current.text = "Input current: ${b.currentMa?.let { "$it mA" } ?: "Not reported"}"
+        source.text = "Power source: ${if (b.plug == "USB") "USB (AC adapter is faster)" else b.plug}"
 
         val results = checks()
         val key = results.joinToString { it.advice }
@@ -191,7 +160,7 @@ fun MainActivity.check(root: LinearLayout): () -> Unit {
             list.removeAllViews()
             list.card {
                 for (c in results) item(
-                    c.title, c.advice, if (c.ok) "✓" else "Fix",
+                    c.title, c.advice, if (c.ok) "✓" else "Detect",
                     if (c.ok) R.color.accent else R.color.warn
                 ) { open(Intent(c.settings)) }
             }
@@ -259,6 +228,47 @@ fun MainActivity.tools(root: LinearLayout): (() -> Unit)? {
         MonitorService.sync(this)
     }
 
+    val status = LinearLayout(this).apply {
+        background = rounded(R.color.accent, 0)
+        setPadding(dp(10), dp(20), dp(10), dp(20))
+    }
+    val batteryValue = label("—", 22f, R.color.on_accent, true)
+    val memoryValue = label("—", 22f, R.color.on_accent, true)
+    val temperatureValue = label("—", 22f, R.color.on_accent, true)
+    listOf("Battery" to batteryValue, "Free RAM" to memoryValue, "Temperature" to temperatureValue).forEach { (name, value) ->
+        val stat = column().apply {
+            gravity = Gravity.CENTER
+            addView(value.apply { gravity = Gravity.CENTER })
+            addView(label(name, 12f, R.color.on_accent).apply { gravity = Gravity.CENTER })
+        }
+        status.addView(stat, LinearLayout.LayoutParams(0, -2, 1f))
+    }
+    root.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+    root.section("QUICK TOOLS")
+    val shortcuts = listOf(
+        Triple("⚡", "Charging check", "check"), Triple("◷", "Charging history", "history"),
+        Triple("▣", "Device info", "device"), Triple("◉", "Processor", "cpu"),
+    )
+    shortcuts.chunked(3).forEach { group ->
+        val row = LinearLayout(this)
+        group.forEachIndexed { index, (icon, name, destination) ->
+            val tile = column().apply {
+                gravity = Gravity.CENTER
+                background = rounded(R.color.card, 8, R.color.line)
+                setPadding(dp(8), dp(14), dp(8), dp(14))
+                addView(label(icon, 24f, R.color.accent, true).apply { gravity = Gravity.CENTER })
+                addView(label(name, 12f, R.color.text).apply { gravity = Gravity.CENTER })
+                setOnClickListener { show(destination) }
+            }
+            row.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (index > 0) leftMargin = dp(8)
+            })
+        }
+        while (row.childCount < 3) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        root.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+    }
+
     root.section("ALARMS")
     root.card {
         toggle("Charge alarm", prefs.getBoolean("alarm_on", false)) { set("alarm_on", it); if (it) askNotifications() }
@@ -311,7 +321,14 @@ fun MainActivity.tools(root: LinearLayout): (() -> Unit)? {
                 .setNegativeButton("Cancel", null).show()
         }
     }
-    return null
+    return {
+        val b = Battery.read(this)
+        batteryValue.put("${b.level}%")
+        val memory = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        memoryValue.put(Formatter.formatFileSize(this, memory.availMem))
+        temperatureValue.put(celsius(b.temperatureC).substringBefore(" /"))
+    }
 }
 
 fun MainActivity.device(root: LinearLayout): (() -> Unit)? {
@@ -337,17 +354,61 @@ fun MainActivity.device(root: LinearLayout): (() -> Unit)? {
 
 fun MainActivity.cpu(root: LinearLayout): () -> Unit {
     val cores = Runtime.getRuntime().availableProcessors()
-    lateinit var values: List<android.widget.TextView>
+    fun counters(): List<LongArray> = try {
+        File("/proc/stat").readLines()
+            .filter { it.startsWith("cpu") && it.getOrNull(3)?.isDigit() == true }
+            .map { line -> line.trim().split(Regex("\\s+")).drop(1).mapNotNull(String::toLongOrNull).toLongArray() }
+    } catch (_: Exception) { emptyList() }
+
+    val frequency = label("CPU Frequency: —", 15f)
+    val charts = (0 until cores).map { CpuUsageChart(this) }
+    val histories = List(cores) { mutableListOf<Float>() }
+    var previous = counters()
     root.card {
+        addView(frequency)
+        row("CPU Cores", cores.toString())
         row("Architecture", Build.SUPPORTED_ABIS.firstOrNull() ?: "Unknown")
-        values = (0 until cores).map { row("Core $it", "—") }
+    }
+    root.section("CPU USAGE")
+    charts.chunked(2).forEachIndexed { rowIndex, group ->
+        val gridRow = LinearLayout(this)
+        group.forEachIndexed { columnIndex, chart ->
+            val core = rowIndex * 2 + columnIndex
+            val tile = column().apply {
+                background = rounded(R.color.card, 8, R.color.line)
+                setPadding(dp(8), dp(8), dp(8), dp(4))
+                addView(label("CPU Core $core", 13f, R.color.text, true))
+                addView(chart, LinearLayout.LayoutParams(-1, dp(126)))
+            }
+            gridRow.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (columnIndex > 0) leftMargin = dp(8)
+            })
+        }
+        if (group.size == 1) gridRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        root.addView(gridRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
     }
     return {
-        values.forEachIndexed { i, view ->
-            val khz = try {
-                File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq").readText().trim().toLong()
-            } catch (e: Exception) { null }
-            view.text = khz?.let { "${it / 1000} MHz" } ?: "Not available"
+        val now = counters()
+        for (i in 0 until minOf(cores, previous.size, now.size)) {
+            val old = previous[i]
+            val current = now[i]
+            val oldTotal = old.sum()
+            val newTotal = current.sum()
+            val delta = newTotal - oldTotal
+            if (delta > 0) {
+                val oldIdle = old.getOrElse(3) { 0L } + old.getOrElse(4) { 0L }
+                val newIdle = current.getOrElse(3) { 0L } + current.getOrElse(4) { 0L }
+                histories[i].add(((delta - (newIdle - oldIdle)) * 100f / delta).coerceIn(0f, 100f))
+                if (histories[i].size > 48) histories[i].removeAt(0)
+                charts[i].points = histories[i].toList()
+            }
         }
+        previous = now
+        val frequencies = (0 until cores).mapNotNull { i ->
+            try { File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq").readText().trim().toLong() }
+            catch (_: Exception) { null }
+        }
+        frequency.text = if (frequencies.isEmpty()) "CPU Frequency: Not available"
+        else "CPU Frequency: ${frequencies.min() / 1000}–${frequencies.max() / 1000} MHz"
     }
 }
