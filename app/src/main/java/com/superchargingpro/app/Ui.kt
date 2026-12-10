@@ -257,3 +257,126 @@ class LevelChart(context: Context, private val samples: List<Sample>) : View(con
         canvas.drawPath(path, paint)
     }
 }
+
+private fun loadColor(context: Context, fraction: Float) = context.color(
+    when {
+        fraction < 0.35f -> R.color.accent2
+        fraction < 0.7f -> R.color.info
+        fraction < 0.9f -> R.color.warn
+        else -> R.color.boost
+    }
+)
+
+/** One CPU core: an arc gauge of current vs. maximum frequency, with a short history line. */
+class CoreGauge(context: Context, private val index: Int) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val history = ArrayDeque<Float>()
+    private var mhz: Long? = null
+    private var maxMhz: Long? = null
+    private var fraction = 0f
+
+    init { background = context.rounded(R.color.card, 18, R.color.line) }
+
+    fun update(khz: Long?, maxKhz: Long?) {
+        mhz = khz?.div(1000)
+        maxMhz = maxKhz?.div(1000)
+        fraction = if (khz != null && maxKhz != null && maxKhz > 0) (khz.toFloat() / maxKhz).coerceIn(0f, 1f) else 0f
+        if (khz != null) { history.addLast(fraction); if (history.size > 30) history.removeFirst() }
+        contentDescription = "Core $index " + (mhz?.let { "$it megahertz" } ?: "not available")
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val pad = context.dp(12).toFloat()
+        val stroke = context.dp(8).toFloat()
+        val dial = height - pad * 2 - context.dp(28)
+        val cx = width / 2f
+        val box = RectF(cx - dial / 2 + stroke / 2, pad + stroke / 2, cx + dial / 2 - stroke / 2, pad + dial - stroke / 2)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = stroke
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = context.color(R.color.track)
+        canvas.drawArc(box, 135f, 270f, false, paint)
+        if (mhz != null) {
+            paint.color = loadColor(context, fraction)
+            canvas.drawArc(box, 135f, (270f * fraction).coerceAtLeast(2f), false, paint)
+        }
+
+        paint.style = Paint.Style.FILL
+        paint.textAlign = Paint.Align.CENTER
+        paint.color = context.color(R.color.text)
+        paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        paint.textSize = dial * 0.2f
+        val cy = box.centerY()
+        canvas.drawText(mhz?.toString() ?: "—", cx, cy + dial * 0.05f, paint)
+        paint.color = context.color(R.color.muted)
+        paint.textSize = dial * 0.11f
+        canvas.drawText(if (mhz != null) "MHz" else "N/A", cx, cy + dial * 0.2f, paint)
+
+        paint.textSize = context.dp(12).toFloat()
+        paint.textAlign = Paint.Align.LEFT
+        canvas.drawText("Core $index", pad, height - pad, paint)
+        paint.textAlign = Paint.Align.RIGHT
+        if (mhz != null && maxMhz != null) canvas.drawText("${(fraction * 100).toInt()}%", width - pad, height - pad, paint)
+
+        // History line along the bottom edge of the dial.
+        if (history.size > 1) {
+            val l = pad
+            val r = width - pad
+            val b = height - pad - context.dp(16)
+            val t = b - context.dp(12)
+            val path = Path()
+            history.forEachIndexed { i, f ->
+                val x = l + (r - l) * i / 29f
+                val y = b - (b - t) * f
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = context.dp(1).toFloat().coerceAtLeast(1f)
+            paint.color = loadColor(context, fraction)
+            canvas.drawPath(path, paint)
+        }
+    }
+}
+
+/** Bar chart of every core's speed relative to its maximum. */
+class CoreBars(context: Context, private val cores: Int) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var values: List<Float?> = List(cores) { null }
+
+    fun update(fractions: List<Float?>) { values = fractions; invalidate() }
+
+    override fun onDraw(canvas: Canvas) {
+        val left = context.dp(34).toFloat()
+        val right = width - context.dp(4).toFloat()
+        val top = context.dp(8).toFloat()
+        val bottom = height - context.dp(22).toFloat()
+        paint.textSize = context.dp(11).toFloat()
+        paint.textAlign = Paint.Align.LEFT
+        for (p in 0..100 step 25) {
+            val y = bottom - (bottom - top) * p / 100
+            paint.style = Paint.Style.FILL
+            paint.color = context.color(R.color.line)
+            canvas.drawRect(left, y, right, y + 1, paint)
+            paint.color = context.color(R.color.muted)
+            canvas.drawText("$p%", 0f, y + context.dp(4), paint)
+        }
+        val slot = (right - left) / cores
+        val barW = slot * 0.6f
+        values.forEachIndexed { i, f ->
+            val x = left + slot * i + (slot - barW) / 2
+            paint.style = Paint.Style.FILL
+            paint.color = context.color(R.color.track)
+            canvas.drawRoundRect(RectF(x, top, x + barW, bottom), barW / 4, barW / 4, paint)
+            if (f != null) {
+                paint.color = loadColor(context, f)
+                val h = ((bottom - top) * f).coerceAtLeast(context.dp(3).toFloat())
+                canvas.drawRoundRect(RectF(x, bottom - h, x + barW, bottom), barW / 4, barW / 4, paint)
+            }
+            paint.color = context.color(R.color.muted)
+            paint.textAlign = Paint.Align.CENTER
+            canvas.drawText("$i", x + barW / 2, height - context.dp(6).toFloat(), paint)
+        }
+    }
+}

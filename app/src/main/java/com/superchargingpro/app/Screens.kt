@@ -85,6 +85,11 @@ fun MainActivity.home(root: LinearLayout): () -> Unit {
         values = listOf("Power source", "Health", "Technology", "Design capacity", "Charge cycles").map { row(it, "—") }
     }
     val design = Battery.designCapacity(this)
+    // The first tile shows "Time to full" while charging and "Time remaining" on battery.
+    val timeLabel = (top[0].parent as LinearLayout).getChildAt(0) as TextView
+    val estimator = DischargeEstimator()
+    var drain = Logic.drainPerHour(Store.samples(this))
+    var drainAt = System.currentTimeMillis()
 
     return {
         val b = Battery.read(this)
@@ -122,7 +127,18 @@ fun MainActivity.home(root: LinearLayout): () -> Unit {
             )
         }
 
-        top[0].put(b.minutesToFull?.let { Logic.duration(it * 60_000) } ?: "—")
+        if (b.plug == "On battery") {
+            timeLabel.put("Time remaining")
+            estimator.add(b.currentMa)
+            val now = System.currentTimeMillis()
+            if (now - drainAt > 300_000) { drain = Logic.drainPerHour(Store.samples(this)); drainAt = now }
+            val left = Logic.minutesToEmpty(b.chargeCounterMah, estimator.smoothedMa, b.level, drain)
+            top[0].put(left?.let { Logic.approx(it) } ?: "Calculating…")
+        } else {
+            timeLabel.put("Time to full")
+            estimator.reset()
+            top[0].put(b.minutesToFull?.let { Logic.duration(it * 60_000) } ?: "—")
+        }
         top[1].put(b.currentMa?.let { "$it mA" } ?: "Not reported")
         bottom[0].put(celsius(b.temperatureC).substringBefore(" /"))
         bottom[1].put("%.2f V".format(b.voltage))
@@ -337,17 +353,31 @@ fun MainActivity.device(root: LinearLayout): (() -> Unit)? {
 
 fun MainActivity.cpu(root: LinearLayout): () -> Unit {
     val cores = Runtime.getRuntime().availableProcessors()
-    lateinit var values: List<android.widget.TextView>
-    root.card {
-        row("Architecture", Build.SUPPORTED_ABIS.firstOrNull() ?: "Unknown")
-        values = (0 until cores).map { row("Core $it", "—") }
-    }
-    return {
-        values.forEachIndexed { i, view ->
-            val khz = try {
-                File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq").readText().trim().toLong()
-            } catch (e: Exception) { null }
-            view.text = khz?.let { "${it / 1000} MHz" } ?: "Not available"
+    root.card { row("Architecture", Build.SUPPORTED_ABIS.firstOrNull() ?: "Unknown") }
+
+    root.section("CORE ACTIVITY")
+    val chart = CoreBars(this, cores)
+    root.card { addView(chart, LinearLayout.LayoutParams(-1, dp(170))) }
+
+    root.section("EACH CORE")
+    val gauges = (0 until cores).map { CoreGauge(this, it) }
+    gauges.chunked(2).forEach { pair ->
+        val line = LinearLayout(this)
+        pair.forEachIndexed { i, g ->
+            line.addView(g, LinearLayout.LayoutParams(0, dp(132), 1f).apply {
+                if (i == 0) rightMargin = dp(6) else leftMargin = dp(6)
+            })
         }
+        if (pair.size == 1) line.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        root.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+    }
+
+    fun read(path: String): Long? = try { File(path).readText().trim().toLong() } catch (e: Exception) { null }
+    val maxKhz = (0 until cores).map { read("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq") }
+
+    return {
+        val now = (0 until cores).map { read("/sys/devices/system/cpu/cpu$it/cpufreq/scaling_cur_freq") }
+        gauges.forEachIndexed { i, g -> g.update(now[i], maxKhz[i]) }
+        chart.update(now.mapIndexed { i, cur -> if (cur == null || maxKhz[i] == null) null else cur.toFloat() / maxKhz[i]!! })
     }
 }

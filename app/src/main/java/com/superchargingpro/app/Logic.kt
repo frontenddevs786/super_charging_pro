@@ -39,6 +39,31 @@ object Logic {
         }
     }
 
+    /** Rounded hours/minutes for estimates, e.g. "~5h 20m" or "~42m". Never shows seconds. */
+    fun approx(minutes: Long): String {
+        val h = minutes / 60
+        val m = minutes % 60
+        return when {
+            h > 0 -> "~${h}h ${m}m"
+            else -> "~${minutes.coerceAtLeast(1)}m"
+        }
+    }
+
+    /**
+     * Minutes of battery left while unplugged. Blends two estimates, since either can be missing:
+     * live (charge left / smoothed current) and history (level / average drain per hour).
+     */
+    fun minutesToEmpty(chargeMah: Int?, smoothedMa: Double?, level: Int, drainPerHour: Double?): Long? {
+        val live = if (chargeMah != null && chargeMah > 0 && smoothedMa != null && smoothedMa > 20.0)
+            chargeMah / smoothedMa * 60.0 else null
+        val history = if (drainPerHour != null && drainPerHour > 0.1) level / drainPerHour * 60.0 else null
+        val minutes = when {
+            live != null && history != null -> (live + history) / 2
+            else -> live ?: history
+        } ?: return null
+        return minutes.toLong().takeIf { it in 1..(7 * 24 * 60) }
+    }
+
     /** Full capacity estimated from charge-counter gain. Needs 10%+ gained in total to be meaningful. */
     fun estimatedCapacity(sessions: List<Session>): Int? {
         val usable = sessions.filter { it.addedMah > 0 && it.endLevel - it.startLevel >= 5 }
@@ -61,6 +86,19 @@ object Logic {
         if (time < 1_800_000L) return null
         return drop * 3_600_000.0 / time
     }
+}
+
+/** Smooths the noisy instantaneous discharge current. Call [reset] when a charger is connected. */
+class DischargeEstimator(private val alpha: Double = 0.1) {
+    var smoothedMa: Double? = null
+        private set
+
+    fun add(currentMa: Int?) {
+        val draw = currentMa?.takeIf { it < 0 }?.let { -it.toDouble() } ?: return
+        smoothedMa = smoothedMa?.let { it + alpha * (draw - it) } ?: draw
+    }
+
+    fun reset() { smoothedMa = null }
 }
 
 data class Session(
